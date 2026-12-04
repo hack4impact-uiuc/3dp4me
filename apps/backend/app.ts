@@ -32,15 +32,8 @@ app.use(configureHelment());
 app.use(setResponseHeaders);
 app.use(express.static(path.join(__dirname, './frontend')));
 app.use(cors());
-app.use(
-    fileUpload({
-        createParentPath: true,
-    }),
-);
 
 if (process.env.NODE_ENV !== ENV_TEST) initDB();
-app.use(bodyParser.urlencoded({ extended: false, limit: '50mb' }));
-app.use(bodyParser.json({ limit: '50mb' }));
 
 // This allows the backend to either serve routes or redirect to frontend
 app.get('/*', (req: Request, res: Response, next: NextFunction) => {
@@ -53,6 +46,14 @@ app.get('/*', (req: Request, res: Response, next: NextFunction) => {
 });
 
 app.use(requireAuthentication);
+// Body parsers run after authentication so unauthenticated requests can't make the server buffer large bodies.
+app.use(
+    fileUpload({
+        createParentPath: true,
+    }),
+);
+app.use(bodyParser.urlencoded({ extended: false, limit: '50mb' }));
+app.use(bodyParser.json({ limit: '50mb' }));
 app.use(logRequest as any);
 app.use(router);
 
