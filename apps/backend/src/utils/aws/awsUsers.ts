@@ -1,4 +1,5 @@
 import { AdminGetUserCommandOutput, CognitoIdentityProvider, GetUserCommandOutput } from '@aws-sdk/client-cognito-identity-provider';
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import log from 'loglevel';
 
 import { ADMIN_ID } from '../constants';
@@ -13,6 +14,21 @@ import {
 } from './awsExports'
 import { AuthenticatedUser } from './types';
 import { AccessLevel } from '@3dp4me/types';
+
+let accessTokenVerifier: ReturnType<typeof createAccessTokenVerifier> | undefined;
+
+// Created lazily so an invalid USER_POOL_ID only fails authentication, not module load.
+const getAccessTokenVerifier = () => {
+    accessTokenVerifier ??= createAccessTokenVerifier();
+    return accessTokenVerifier;
+};
+
+const createAccessTokenVerifier = () =>
+    CognitoJwtVerifier.create({
+        userPoolId: USER_POOL_ID,
+        tokenUse: 'access',
+        clientId: null,
+    });
 
 export const getIdentityProvider = () =>
     new CognitoIdentityProvider({
@@ -93,6 +109,8 @@ const getUserByUsername = async (username: string) => {
 };
 
 const getUser = async (accessToken: string) => {
+    await getAccessTokenVerifier().verify(accessToken);
+
     const params = {
         AccessToken: accessToken,
     };

@@ -9,8 +9,10 @@ import {
     getPatients,
 } from '../../utils/response';
 import errorWrap from "../../utils/errorWrap";
-import { StepModel } from "../../models/Metadata";
-import { Patient, PatientStatus } from "@3dp4me/types";
+import { Field, Patient, PatientStatus } from "@3dp4me/types";
+import pick from 'lodash/pick';
+import { getReadableSteps } from "../../utils/stepUtils";
+import { getStepBaseSchemaKeys } from "../../utils/initDb";
 
 export const router = express.Router();
 
@@ -25,10 +27,13 @@ router.get(
     errorWrap(async (req: AuthenticatedRequest, res: Response) => {
         const { stepKey } = req.params;
 
-        const steps = await StepModel.find({ key: stepKey });
+        const readableSteps = await getReadableSteps(req);
+        const step = readableSteps.find((s) => s.key === stepKey);
+        if (!step) return sendResponse(res, 404, 'Step not found');
 
-        // Check if step exists
-        if (steps.length === 0) return sendResponse(res, 404, 'Step not found');
+        const readableFields = step.fields
+            .map((f: Field) => f.key)
+            .concat(getStepBaseSchemaKeys());
 
         // Get model
         let model: HydratedDocument<any>;
@@ -51,7 +56,7 @@ router.get(
 
             return {
                 ...p.toObject(),
-                [stepKey]: stepInfo,
+                [stepKey]: stepInfo && pick(stepInfo.toObject(), readableFields),
             };
         });
 
