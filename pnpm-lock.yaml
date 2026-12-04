@@ -35,6 +35,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.496.0
         version: 3.1112.0
+      aws-jwt-verify:
+        specifier: ^5.2.1
+        version: 5.2.1
       aws-sdk-mock:
         specifier: ^5.1.0
         version: 5.9.0
@@ -3086,6 +3089,10 @@ packages:
 
   aws-amplify@6.20.0:
     resolution: {integrity: sha512-VXf7IODV1Sil+DTGU7AFccFlD7VMg671o3s9frH/FSRr6/P9PjWydvdFUZFtbzlI0Ow0RT0/7O76kmIdEirPSw==}
+
+  aws-jwt-verify@5.2.1:
+    resolution: {integrity: sha512-J+buA4M+qvQDk58WXFBLkDodkEX3DDL1ac5XFQPW3opxAsaLXYu5hYnlSHsaBRDBUXBAn695kE/cw/mdyJKwJg==}
+    engines: {node: '>=18.0.0'}
 
   aws-sdk-mock@5.9.0:
     resolution: {integrity: sha512-kTUXaQQ1CTn3Cwxa2g1XqtCDq+FTEbPl/zgaYCok357f7gbWkeYEegqa5RziTRb11oNIUHrLp9DSHwZT3XdBkA==}
@@ -11978,6 +11985,8 @@ snapshots:
       tslib: 2.8.1
     transitivePeerDependencies:
       - '@aws-amplify/react-native'
+
+  aws-jwt-verify@5.2.1: {}
 
   aws-sdk-mock@5.9.0:
     dependencies:
