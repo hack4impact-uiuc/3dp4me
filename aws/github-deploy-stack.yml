@@ -10,7 +10,7 @@ Parameters:
     Default: production
   DeployEnvironment:
     Type: String
-    Default: production
+    Default: Production
     Description: GitHub environment, with required reviewers, that the deploy job runs in.
   EbInstanceRoleName:
     Type: String
