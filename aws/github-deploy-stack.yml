@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ECR repositories and a GitHub Actions OIDC deploy role for 3dp4me.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: hack4impact-uiuc/3dp4me
+  DeployBranch:
+    Type: String
+    Default: production
+  EbInstanceRoleName:
+    Type: String
+    Default: aws-elasticbeanstalk-ec2-role
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: Set to false if the account already has the token.actions.githubusercontent.com provider.
+
+Conditions:
+  ShouldCreateOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Mappings:
+  Lifecycle:
+    Policy:
+      # Tagged images are kept forever so any past deploy can be rolled back to.
+      Text: |
+        {
+          "rules": [
+            {
+              "rulePriority": 1,
+              "description": "Expire untagged images after 1 day",
+              "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 1},
+              "action": {"type": "expire"}
+            }
+          ]
+        }
+
+Resources:
+  HearingRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: 3dp4me/hearing
+      LifecyclePolicy:
+        LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
+
+  ProstheticsRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: 3dp4me/prosthetics
+      LifecyclePolicy:
+        LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
+
+  PtRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: 3dp4me/pt
+      LifecyclePolicy:
+        LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
+
+  NginxRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: 3dp4me/nginx
+      LifecyclePolicy:
+        LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: ShouldCreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: 3dp4me-github-deploy
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/${DeployBranch}
+      # EB's UpdateEnvironment runs CloudFormation/Auto Scaling calls with the caller's credentials,
+      # so a narrow elasticbeanstalk:* policy is not enough.
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess-AWSElasticBeanstalk
+      Policies:
+        - PolicyName: push-images-and-bundles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource:
+                  - !GetAtt HearingRepository.Arn
+                  - !GetAtt ProstheticsRepository.Arn
+                  - !GetAtt PtRepository.Arn
+                  - !GetAtt NginxRepository.Arn
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub arn:aws:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}/3dp4me/*
+
+  EbInstanceEcrPullPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: 3dp4me-ecr-pull
+      Roles: [!Ref EbInstanceRoleName]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Resource:
+              - !GetAtt HearingRepository.Arn
+              - !GetAtt ProstheticsRepository.Arn
+              - !GetAtt PtRepository.Arn
+              - !GetAtt NginxRepository.Arn
+
+Outputs:
+  DeployRoleArn:
+    Description: Set as the AWS_DEPLOY_ROLE_ARN repository variable in GitHub.
+    Value: !GetAtt GitHubDeployRole.Arn
