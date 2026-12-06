@@ -1,0 +1,37 @@
+# Production compose file for Elastic Beanstalk. CI replaces __REGISTRY__ and __IMAGE_TAG__
+# and ships the result as docker-compose.yml. Use docker-compose.yml for local builds.
+# DOPPLER_TOKEN_3DP4ME_* come from the EB environment properties.
+services:
+  hearing_aid_web_app:
+    env_file: .env
+    image: __REGISTRY__/3dp4me/hearing:__IMAGE_TAG__
+    environment:
+      - PORT=5050
+      - DOPPLER_TOKEN=${DOPPLER_TOKEN_3DP4ME_HEARING}
+      - DOPPLER_CONFIG=prd_hearing
+
+  prosthetics_web_app:
+    env_file: .env
+    image: __REGISTRY__/3dp4me/prosthetics:__IMAGE_TAG__
+    environment:
+      - PORT=5051
+      - DOPPLER_TOKEN=${DOPPLER_TOKEN_3DP4ME_PROSTHETICS}
+      - DOPPLER_CONFIG=prd_prosthetics
+
+  pt_web_app:
+    env_file: .env
+    image: __REGISTRY__/3dp4me/pt:__IMAGE_TAG__
+    environment:
+      - PORT=5052
+      - DOPPLER_TOKEN=${DOPPLER_TOKEN_3DP4ME_PT}
+      - DOPPLER_CONFIG=prd_pt
+
+  nginx:
+    image: __REGISTRY__/3dp4me/nginx:__IMAGE_TAG__
+    ports:
+      - 8080:80
+    restart: always
+    depends_on:
+      - prosthetics_web_app
+      - hearing_aid_web_app
+      - pt_web_app
