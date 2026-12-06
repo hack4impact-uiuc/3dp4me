@@ -41,6 +41,8 @@ Resources:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: 3dp4me/hearing
+      ImageScanningConfiguration:
+        ScanOnPush: true
       LifecyclePolicy:
         LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
 
@@ -48,6 +50,8 @@ Resources:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: 3dp4me/prosthetics
+      ImageScanningConfiguration:
+        ScanOnPush: true
       LifecyclePolicy:
         LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
 
@@ -55,6 +59,8 @@ Resources:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: 3dp4me/pt
+      ImageScanningConfiguration:
+        ScanOnPush: true
       LifecyclePolicy:
         LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
 
@@ -62,6 +68,8 @@ Resources:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: 3dp4me/nginx
+      ImageScanningConfiguration:
+        ScanOnPush: true
       LifecyclePolicy:
         LifecyclePolicyText: !FindInMap [Lifecycle, Policy, Text]
 
