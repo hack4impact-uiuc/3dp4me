@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: ECR repositories and a GitHub Actions OIDC deploy role for 3dp4me.
+Description: ECR repositories and GitHub Actions OIDC build and deploy roles for 3dp4me.
 
 Parameters:
   GitHubRepo:
@@ -8,6 +8,10 @@ Parameters:
   DeployBranch:
     Type: String
     Default: production
+  DeployEnvironment:
+    Type: String
+    Default: production
+    Description: GitHub environment, with required reviewers, that the deploy job runs in.
   EbInstanceRoleName:
     Type: String
     Default: aws-elasticbeanstalk-ec2-role
@@ -80,10 +84,11 @@ Resources:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
 
-  GitHubDeployRole:
+  # Builds and pushes images on every push to the deploy branch, without approval.
+  GitHubBuildRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: 3dp4me-github-deploy
+      RoleName: 3dp4me-github-build
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -95,12 +100,8 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/${DeployBranch}
-      # EB's UpdateEnvironment runs CloudFormation/Auto Scaling calls with the caller's credentials,
-      # so a narrow elasticbeanstalk:* policy is not enough.
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/AdministratorAccess-AWSElasticBeanstalk
       Policies:
-        - PolicyName: push-images-and-bundles
+        - PolicyName: push-images
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
@@ -121,6 +122,32 @@ Resources:
                   - !GetAtt ProstheticsRepository.Arn
                   - !GetAtt PtRepository.Arn
                   - !GetAtt NginxRepository.Arn
+
+  # Only assumable by jobs in the approval-gated GitHub environment.
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: 3dp4me-github-deploy
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:environment:${DeployEnvironment}
+      # EB's UpdateEnvironment runs CloudFormation/Auto Scaling calls with the caller's credentials,
+      # so a narrow elasticbeanstalk:* policy is not enough.
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess-AWSElasticBeanstalk
+      Policies:
+        - PolicyName: upload-bundles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject]
                 Resource: !Sub arn:aws:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}/3dp4me/*
@@ -148,6 +175,9 @@ Resources:
               - !GetAtt NginxRepository.Arn
 
 Outputs:
+  BuildRoleArn:
+    Description: Set as the AWS_BUILD_ROLE_ARN repository variable in GitHub.
+    Value: !GetAtt GitHubBuildRole.Arn
   DeployRoleArn:
     Description: Set as the AWS_DEPLOY_ROLE_ARN repository variable in GitHub.
     Value: !GetAtt GitHubDeployRole.Arn
